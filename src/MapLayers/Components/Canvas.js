@@ -213,6 +213,14 @@ const Canvas = L.Canvas.extend({
           'MNMG',
           'MMTM',
           'MMVA',
+          'MMMT',
+          // interesting Central America
+          'MMMY',
+          'MMLO',
+          'MMMX',
+          'MMVR',
+          'MMMD',
+          'MHRO',
           // Panamericana Argentina
           'SAOR',
           'SAOC',
@@ -245,6 +253,16 @@ const Canvas = L.Canvas.extend({
           // 'SAHZ',
           // 'SAZY',
           // 'SAZS',
+          // Azores
+          'LPCR',
+          'LPFL',
+          'LPHR',
+          'LPPI',
+          'LPSJ',
+          'LPGR',
+          'LPLA',
+          'LPPD',
+          'LPAZ',
         ].includes(layer.options.icao);
       
       const showAllIcaos = false;
