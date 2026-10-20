@@ -20,6 +20,7 @@ import ListItemText from '@mui/material/ListItemText';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
 import Paper from '@mui/material/Paper';
+import StarIcon from '@mui/icons-material/Star';
 
 
 import { getDistance, convertDistance, getBounds } from "geolib";
@@ -30,8 +31,11 @@ import Results from './Results.js';
 import IcaoSearch from './IcaoSearch.js';
 import { hideAirport, Plane } from "../util/utility.js";
 import log from "../util/logger.js";
+import Storage from "../Storage.js";
 
 import aircrafts from "../data/aircraft.json";
+
+const storage = new Storage();
 
 const styles = {
   content: {
@@ -48,23 +52,25 @@ const styles = {
 
 
 const Routing = React.memo((props) => {
+  const [savedSelections] = React.useState(() => storage.get('routeFinderSelections', {}));
+  const savedAircraft = aircrafts[savedSelections.aircraftSpecsModel] ? new Plane(savedSelections.aircraftSpecsModel) : null;
   const [results, setResults] = React.useState(null);
   const [loading, setLoading] = React.useState(false);
   const [nbResults, setNbResults] = React.useState(0);
   const [moreSettings, setMoreSettings] = React.useState(false);
-  const [maxPax, setMaxPax] = React.useState('');
-  const [maxCargo, setMaxCargo] = React.useState('');
-  const [maxKg, setMaxKg] = React.useState('');
-  const [speed, setSpeed] = React.useState(250);
-  const [consumption, setConsumption] = React.useState(60);
-  const [fuelCapacity, setFuelCapacity] = React.useState(500);
-  const [fuelType, setFuelType] = React.useState(1);
+  const [maxPax, setMaxPax] = React.useState(savedAircraft ? savedAircraft.maxPax : '');
+  const [maxCargo, setMaxCargo] = React.useState(savedAircraft ? savedAircraft.maxCargo : '');
+  const [maxKg, setMaxKg] = React.useState(savedAircraft ? savedAircraft.maxKg : '');
+  const [speed, setSpeed] = React.useState(savedAircraft ? savedAircraft.speed : 250);
+  const [consumption, setConsumption] = React.useState(savedAircraft ? savedAircraft.GPH : 60);
+  const [fuelCapacity, setFuelCapacity] = React.useState(savedAircraft ? savedAircraft.fuelCapacity : 500);
+  const [fuelType, setFuelType] = React.useState(savedAircraft ? savedAircraft.fuelType : 1);
   const [rentFee, setRentFee] = React.useState(0);
   const [rentType, setRentType] = React.useState('dry');
   const [planeHome, setPlaneHome] = React.useState('');
   const [planeBonus, setPlaneBonus] = React.useState('');
-  const [fromIcao, setFromIcao] = React.useState(null);
-  const [toIcao, setToIcao] = React.useState(null);
+  const [fromIcao, setFromIcao] = React.useState(() => props.options.icaodata[savedSelections.fromIcao] ? savedSelections.fromIcao : null);
+  const [toIcao, setToIcao] = React.useState(() => props.options.icaodata[savedSelections.toIcao] ? savedSelections.toIcao : null);
   const [heading, setHeading] = React.useState('');
   const [maxHops, setMaxHops] = React.useState(props.options.settings.routeFinder.maxHops);
   const [maxStops, setMaxStops] = React.useState(props.options.settings.routeFinder.maxStops);
@@ -85,9 +91,15 @@ const Routing = React.memo((props) => {
   const [cancel, setCancel] = React.useState(null);
   const [availableModels, setAvailableModels] = React.useState([]);
   const [aircraftModels, setAircraftModels] = React.useState([]);
-  const [aircraftSpecsModel, setAircraftSpecsModel] = React.useState(null);
+  const [aircraftSpecsModel, setAircraftSpecsModel] = React.useState(() => savedAircraft ? savedSelections.aircraftSpecsModel : null);
   const [editSpecs, setEditSpecs] = React.useState(false);
   const [planes, setPlanes] = React.useState({});
+  const [savedResults, setSavedResults] = React.useState([]);
+  const [savedResultsUids, setSavedResultsUids] = React.useState(new Set());
+
+  React.useEffect(() => {
+    storage.set('routeFinderSelections', { fromIcao, toIcao, aircraftSpecsModel });
+  }, [fromIcao, toIcao, aircraftSpecsModel]);
 
   const icaodataArr = React.useMemo(() => Object.values(props.options.icaodata), [props.options.icaodata]);
 
@@ -299,6 +311,7 @@ const Routing = React.memo((props) => {
       allResults[i].rentalCost = Math.ceil(rentalCost);
       allResults[i].fuelCost = Math.ceil(fuelCost);
       allResults[i].plane = plane;
+      allResults[i].uid = `${allResults[i].icaos.join('-')}-${allResults[i].model}-${allResults[i].pay}-${allResults[i].time}`;
     }
 
     setResults(allResults);
@@ -561,6 +574,28 @@ const Routing = React.memo((props) => {
     setCancel(null);
   }
 
+  // Save/unsave a result for future reference
+  const toggleSaveResult = (result) => {
+    if (savedResultsUids.has(result.uid)) {
+      setSavedResultsUids(prev => {
+        const newSet = new Set(prev);
+        newSet.delete(result.uid);
+        return newSet;
+      });
+      setSavedResults(prev => prev.filter(r => r.uid !== result.uid));
+    }
+    else {
+      setSavedResultsUids(prev => new Set([...prev, result.uid]));
+      setSavedResults(prev => [...prev, result]);
+    }
+  };
+
+  // Clear all saved results
+  const clearSavedResults = () => {
+    setSavedResultsUids(new Set());
+    setSavedResults([]);
+  };
+
   if (props.hidden) { return null; }
 
   return (
@@ -611,7 +646,8 @@ const Routing = React.memo((props) => {
               setMoreSettings(false);
             }}
             results={results}
-            type={type}
+            savedResultsUids={savedResultsUids}
+            clearSavedResults={clearSavedResults}
             display={focus ? false : true}
           />
 
@@ -624,6 +660,8 @@ const Routing = React.memo((props) => {
               approachLength={approachLength}
               options={props.options}
               actions={props.actions}
+              isSaved={savedResultsUids.has(focus.uid)}
+              onToggleSave={toggleSaveResult}
             />
           }
         </React.Fragment>
@@ -1178,11 +1216,10 @@ const Routing = React.memo((props) => {
                     }}
                     select
                     fullWidth
-                    SelectProps={{
-                      multiple: true,
-                      renderValue: (selected) => selected.join(', '),
-                      MenuProps: {
-                        getContentAnchorEl: null,
+                    slotProps={{
+                      select: {
+                        multiple: true,
+                        renderValue: (selected) => selected.join(', ')
                       }
                     }}
                   >
@@ -1217,37 +1254,39 @@ const Routing = React.memo((props) => {
                 onChange={(evt) => setJobsType(evt.target.value)}
                 select
                 fullWidth
-                SelectProps={{
-                  multiple: true,
-                  renderValue: (selected) => {
-                    if (selected.length === 5) { return 'All' }
-                    const arr = [];
-                    if (selected.includes("pax-sys")) {
-                      if (selected.includes("cargo-sys")) {
-                        arr.push('Black');
+                slotProps={{
+                  select: {
+                    multiple: true,
+                    renderValue: (selected) => {
+                      if (selected.length === 5) { return 'All' }
+                      const arr = [];
+                      if (selected.includes("pax-sys")) {
+                        if (selected.includes("cargo-sys")) {
+                          arr.push('Black');
+                        }
+                        else {
+                          arr.push('Black pax');
+                        }
                       }
-                      else {
-                        arr.push('Black pax');
+                      else if (selected.includes("cargo-sys")) {
+                        arr.push('Black cargo');
                       }
-                    }
-                    else if (selected.includes("cargo-sys")) {
-                      arr.push('Black cargo');
-                    }
-                    if (selected.includes("pax-trip")) {
-                      arr.push('Green');
-                    }
-                    if (selected.includes("pax-vip")) {
-                      if (selected.includes("cargo-vip")) {
-                        arr.push('VIP');
+                      if (selected.includes("pax-trip")) {
+                        arr.push('Green');
                       }
-                      else {
-                        arr.push('VIP pax');
+                      if (selected.includes("pax-vip")) {
+                        if (selected.includes("cargo-vip")) {
+                          arr.push('VIP');
+                        }
+                        else {
+                          arr.push('VIP pax');
+                        }
                       }
+                      else if (selected.includes("cargo-vip")) {
+                        arr.push('VIP cargo');
+                      }
+                      return arr.join(', ');
                     }
-                    else if (selected.includes("cargo-vip")) {
-                      arr.push('VIP cargo');
-                    }
-                    return arr.join(', ');
                   }
                 }}
                 sx={styles.formLabel}
@@ -1289,6 +1328,7 @@ const Routing = React.memo((props) => {
               color="primary"
               size="large"
               onClick={startSearch}
+              sx={{ m: 1}}
               disabled={
                 !maxHops || maxStops === '' || minLoad === '' || maxBadLegs === '' || idleTime === ''
                          || overheadLength === '' || approachLength === '' || maxEmptyLeg === '' || minDistLeg === ''
@@ -1297,6 +1337,15 @@ const Routing = React.memo((props) => {
               }
             >
               Find best routes
+            </Button>
+            <Button
+              size="large"
+              disabled={savedResults.length === 0}
+              sx={{ m: 1}}
+              startIcon={<StarIcon sx={{ color: savedResults.length === 0 ? "inherit" : "gold" }} />}
+              onClick={() => setResults(savedResults)}
+            >
+              View saved routes
             </Button>
           </Box>
         </Box>

@@ -30,7 +30,7 @@ import Stack from '@mui/material/Stack';
 import { usePapaParse } from 'react-papaparse';
 import L from "leaflet";
 import { getDistance, getRhumbLineBearing, convertDistance } from "geolib";
-import he from 'he';
+import { decode } from 'he';
 import { matchSorter } from 'match-sorter';
 import pointInPolygon from 'point-in-polygon';
 
@@ -253,6 +253,9 @@ function cleanJobs(list, icaodata, settings, icaos = null) {
       const expire = new Date(`${job.ExpireDateTime.replace(' ', 'T')}Z`);
       if (expire < minExpiration) { continue; }
     }
+
+    // Do not keep jobs with unknown airport (happens when FSE adds news airports)
+    if (!icaodata.hasOwnProperty(frIcao) || !icaodata.hasOwnProperty(toIcao)) { continue; }
 
     // Ensure leg exist in jobs object
     if (!jobs.hasOwnProperty(frIcao)) {
@@ -1052,7 +1055,7 @@ function UpdatePopup(props) {
                   setOwnedPlanesRequests(value.length);
                 }}
                 filterOptions={(options, params) => advancedFilter(options, params)}
-                getOptionLabel={option => he.decode(option)}
+                getOptionLabel={option => decode(option)}
                 value={planeUser}
                 sx={{ mt: 2 }}
               />

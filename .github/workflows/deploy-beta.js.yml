@@ -8,11 +8,11 @@ jobs:
 
     steps:
     - name: Git checkout
-      uses: actions/checkout@v2
+      uses: actions/checkout@v7
     - name: Setup nodejs
-      uses: actions/setup-node@v2
+      uses: actions/setup-node@v7
       with:
-        node-version: 20.x
+        node-version: 26.x
     - name: npm install
       run: npm install --legacy-peer-deps
     - name: npm build
